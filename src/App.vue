@@ -90,6 +90,49 @@
         </div>
       </div>
 
+      <div class="stat-row">
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-label">
+              <i class="ti ti-clock" aria-hidden="true"></i>加密时间
+            </span>
+            <span class="stat-tag tag-iv">encryptTime</span>
+          </div>
+          <template v-if="formattedEncryptTime">
+            <div class="stat-value">{{ formattedEncryptTime.date }}</div>
+            <div class="stat-sub">{{ formattedEncryptTime.time }}</div>
+          </template>
+          <div v-else class="stat-empty">尚未生成</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-label">
+              <i class="ti ti-eye" aria-hidden="true"></i>最近查看
+            </span>
+            <span class="stat-tag tag-mac">recentRead</span>
+          </div>
+          <!-- lastViewTime 同理 -->
+          <template v-if="formattedLastViewTime">
+            <div class="stat-value">{{ formattedLastViewTime.date }}</div>
+            <div class="stat-sub">{{ formattedLastViewTime.time }}</div>
+          </template>
+          <div v-else class="stat-empty">尚未生成</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-label">
+              <i class="ti ti-chart-bar" aria-hidden="true"></i>查看次数
+            </span>
+            <span class="stat-tag tag-count">COUNT</span>
+          </div>
+          <div class="stat-value count-value">{{ readCount || 0 }}</div>
+          <div class="stat-sub">累计访问</div>
+        </div>
+      </div>
+
+
       <div class="readonly-field">
         <div class="readonly-header">
           <div class="readonly-meta">
@@ -98,7 +141,7 @@
           </div>
           <span class="readonly-tag tag-sm2">SM2</span>
         </div>
-        <pre class="readonly-code">{{ cipherPayload.encryptedKey || '尚未生成' }}</pre>
+        <pre class="readonly-code">{{ encryptedKey || '尚未生成' }}</pre>
       </div>
 
       <div class="readonly-grid">
@@ -110,7 +153,7 @@
             </div>
             <span class="readonly-tag tag-iv">IV</span>
           </div>
-          <pre class="readonly-code">{{ cipherPayload.iv || '尚未生成' }}</pre>
+          <pre class="readonly-code">{{ iv || '尚未生成' }}</pre>
         </div>
 
         <div class="readonly-field">
@@ -121,7 +164,7 @@
             </div>
             <span class="readonly-tag tag-mac">MAC</span>
           </div>
-          <pre class="readonly-code">{{ cipherPayload.tag || '尚未生成' }}</pre>
+          <pre class="readonly-code">{{ tag || '尚未生成' }}</pre>
         </div>
       </div>
 
@@ -133,22 +176,10 @@
           </div>
           <span class="readonly-tag tag-sm4">SM4</span>
         </div>
-        <pre class="readonly-code large">{{ cipherPayload.ciphertext || '尚未生成' }}</pre>
+        <pre class="readonly-code large">{{ ciphertext || '尚未生成' }}</pre>
       </div>
     </div>
 
-    <!-- 解密 -->
-    <!-- <div class="card">
-      <div class="card-header">
-        <div>
-          <h3>解密</h3>
-          <p class="card-desc">使用 SM2 私钥解密上方密文数据</p>
-        </div>
-        <button class="btn-ghost" @click="handleDecrypt">解密</button>
-      </div>
-      <label>解密结果</label>
-      <textarea v-model="decryptedText" rows="5" readonly placeholder="解密后的明文将显示在此处"></textarea>
-    </div> -->
   </div>
 </template>
 
@@ -163,17 +194,18 @@ export default {
       plainText: '',
       cipherText: '',
       decryptedText: '',
-
-      cipherPayload: {
-        alg: '',
-        sm2CipherMode: '',
-        sm4Mode: '',
-        mac: '',
-        encryptedKey: '',
-        iv: '',
-        ciphertext: '',
-        tag: ''
-      }
+      encryptTime: null,
+      lastViewTime: null,
+      readCount: 0,
+      // 加密结果展示
+      alg: '',
+      sm2CipherMode: '',
+      sm4Mode: '',
+      mac: '',
+      encryptedKey: '',
+      iv: '',
+      ciphertext: '',
+      tag: ''
     }
   },
 
@@ -192,7 +224,24 @@ export default {
         alert('JS 加载失败：' + err.message)
       })
   },
-
+  computed: {
+    formattedEncryptTime() {
+      if (!this.encryptTime) return null
+      const d = new Date(this.encryptTime)
+      return {
+        date: d.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }),
+        time: d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      }
+    },
+    formattedLastViewTime() {
+      if (!this.lastViewTime) return null
+      const d = new Date(this.lastViewTime)
+      return {
+        date: d.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }),
+        time: d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      }
+    }
+  },
   methods: {
     loadScript(src, globalName) {
       return new Promise((resolve, reject) => {
@@ -240,9 +289,9 @@ export default {
 
     async loadAllScripts() {
       // 按顺序加载，适合后面的 JS 依赖前面的 JS
-      await this.loadScript('https://cdn.jsdelivr.net/npm/sm-crypto@0.4.0/dist/sm2.min.js', 'sm2'),
-        await this.loadScript('https://cdn.jsdelivr.net/npm/sm-crypto@0.4.0/dist/sm3.min.js', 'sm3'),
-        await this.loadScript('https://cdn.jsdelivr.net/npm/sm-crypto@0.4.0/dist/sm4.min.js', 'sm4')
+      await this.loadScript('./lib/sm2.min.js', 'sm2'),
+        await this.loadScript('./lib/sm3.min.js', 'sm3'),
+        await this.loadScript('./lib/sm4.min.js', 'sm4')
     },
 
 
@@ -452,6 +501,8 @@ export default {
 
       // 4. 返回完整密文包
       return {
+        encryptTime: new Date(),
+        readCount: 0,
         alg: alg,
         sm2CipherMode: 'C1C3C2',
         sm4Mode: 'CBC',
@@ -593,8 +644,6 @@ export default {
         throw new Error('SM4-CBC 解密结果为空，请检查密文内容是否正确')
       }
 
-      
-
       return plainText
     },
 
@@ -604,23 +653,53 @@ export default {
       this.publicKey = keypair.publicKey
 
     },
-
+    // 加密处理函数
     handleEncrypt() {
 
       try {
-      let encryptJson = this.smHybridEncrypt(this.plainText, this.publicKey)
-      console.log("encryptJson: ", encryptJson)
-      this.cipherPayload = encryptJson
-      this.closeEncryptDialog()
+        let encryptJson = this.smHybridEncrypt(this.plainText, this.publicKey)
+        console.log("encryptJson: ", encryptJson)
+        this.cipherPayload = encryptJson
+        // 将加密参数通过JSON 赋值
+        this.alg = encryptJson.alg
+        this.sm2CipherMode = encryptJson.sm2CipherMode
+        this.sm4Mode = encryptJson.sm4Mode
+        this.mac = encryptJson.mac
+        this.encryptedKey = encryptJson.encryptedKey
+        this.iv = encryptJson.iv
+        this.ciphertext = encryptJson.ciphertext
+        this.tag = encryptJson.tag
+        this.encryptTime = encryptJson.encryptTime
+        this.readCount = encryptJson.readCount
+
+        this.closeEncryptDialog()
+        //清空最近查看时间及次数
+        this.lastViewTime = null
+        this.readCount = 0
       } catch (err) {
         console.error(err)
         alert('加密失败：' + err.message)
       }
     },
+    // 解密处理函数
     handleDecrypt() {
       try {
-        let decryptJson = this.smHybridDecrypt(this.cipherPayload, this.privateKey)
+        //将加密参数转为JSON传参
+        let cipherPayload = {
+          alg: this.alg,
+          sm2CipherMode: this.sm2CipherMode,
+          sm4Mode: this.sm4Mode,
+          mac: this.mac,
+          encryptedKey: this.encryptedKey,
+          iv: this.iv,
+          ciphertext: this.ciphertext,
+          tag: this.tag
+        }
+        let decryptJson = this.smHybridDecrypt(cipherPayload, this.privateKey)
         this.decryptedText = decryptJson
+        // 更新查看时间和次数
+        this.lastViewTime = new Date()
+        this.readCount++
 
       } catch (err) {
         console.error(err)
@@ -628,6 +707,7 @@ export default {
       }
 
     },
+    // 打开加密弹窗
     openEncryptDialog() {
       this.showEncryptDialog = true
     },
@@ -635,7 +715,7 @@ export default {
     closeEncryptDialog() {
       this.showEncryptDialog = false
     },
-
+    // 打开解密弹窗
     openDecryptDialog() {
       this.showDecryptDialog = true
     },
@@ -1024,6 +1104,83 @@ textarea[readonly] {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 20px;
+}
+
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.stat-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.stat-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.stat-label i {
+  font-size: 15px;
+}
+
+.stat-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* 复用你已有的 tag-iv / tag-mac，新增 tag-count */
+.tag-count {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
+}
+
+.stat-value {
+  font-size: 15px;
+  font-weight: 500;
+  color: #0f172a;
+  font-family: Consolas, Monaco, monospace;
+  line-height: 1.3;
+}
+
+.count-value {
+  font-size: 22px;
+}
+
+.stat-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 4px;
+}
+
+.stat-empty {
+  font-size: 13px;
+  color: #94a3b8;
+  font-style: italic;
+}
+
+@media (max-width: 480px) {
+  .stat-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ── 响应式 ── */
